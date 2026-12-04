@@ -63,6 +63,17 @@ func broadcast(from string, mess string) {
 	}
 }
 
+func sendPrivate(to string, mess string) bool{
+	mu.Lock()
+	defer mu.Unlock()
+	c, ada := client[to]
+	if !ada{
+		return false
+	}
+	fmt.Fprintln(c, mess)
+	return true
+}
+
 func handleClient(conn net.Conn) {
 	defer conn.Close()
 	address := conn.RemoteAddr().String()
