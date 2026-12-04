@@ -11,3 +11,7 @@ func Parse(line string) (string, string) {
 	}
 	return cmd, arg
 }
+
+func validName(name string) bool{
+	return len(name) >= 1 && !strings.Contains(name, " ")
+}
