@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"securechat/internal/protocol"
+	"strings"
 	"sync"
 )
 
@@ -66,7 +67,7 @@ func broadcast(from string, mess string) {
 func sendPrivate(to string, mess string) bool{
 	mu.Lock()
 	defer mu.Unlock()
-	c, ada := client[to]
+	c, ada := clients[to]
 	if !ada{
 		return false
 	}
@@ -113,6 +114,20 @@ func handleClient(conn net.Conn) {
 			mess := "[" + name + "] " + arg
 			fmt.Println(mess)
 			broadcast(name, mess)
+		case "PRIVATE":
+			parts := strings.SplitN(arg, " ", 2)
+			if len(parts) <2 || parts[1] == ""{
+				fmt.Fprintln(conn, "Error Format: PRIVATE <name> <pesan>")
+				continue
+			}
+			
+			target, text := parts[0], parts[1]
+			if !sendPrivate(target, "[PRIVATE from "+name+"] "+text){
+				fmt.Fprintln(conn, "Error user dengan nama "+target+" Tidak Ditemukan.")
+				continue
+			}
+			fmt.Fprintln(conn, "[PRIVATE ke "+target+"] " + text)
+
 		case "QUIT":
 			fmt.Fprintln(conn, "Good bye!")
 			if name!=""{
