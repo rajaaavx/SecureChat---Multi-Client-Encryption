@@ -18,6 +18,7 @@ func main() {
 	defer conn.Close()
 	fmt.Println("Berhasil terhubung ke Server! Ctrl + C untuk keluar.")
 
+	go getMess(conn)
 	keyboard := bufio.NewScanner(os.Stdin)
 
 	for keyboard.Scan(){
@@ -28,7 +29,14 @@ func main() {
 			fmt.Println("Gagal Mengirimkan Pesan ke Server: ", err)
 			return
 		}
-
 	}
+}
 
+func getMess(conn net.Conn){
+	scan := bufio.NewScanner(conn)
+	for scan.Scan(){
+		fmt.Println(scan.Text())
+	}
+	fmt.Println("Client Terputus Dari Server")
+	os.Exit(0)
 }
