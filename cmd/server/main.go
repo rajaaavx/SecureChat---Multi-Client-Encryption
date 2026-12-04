@@ -17,23 +17,28 @@ func main() {
 	defer ln.Close()
 	
 	fmt.Println("Server jalan di localhost:9000, nunggu client...")
-
-	conn,err := ln.Accept()
-
-	if err != nil{
-		fmt.Println("Client Gagal Terkoneksi: ", err)
-		return
+	
+	for {
+		conn,err := ln.Accept()
+		
+		if err != nil{
+			fmt.Println("Client Gagal Terkoneksi: ", err)
+			continue
+		}
+		go handleClient(conn)
 	}
+	
+}
+
+func handleClient(conn net.Conn){
 	defer conn.Close()
-	fmt.Println("Client terhubung dari: ", conn.RemoteAddr().Network())
+	address := conn.RemoteAddr().String()
+	fmt.Println("Client Terhubung: ", address)
 
 	scan := bufio.NewScanner(conn)
-
 	for scan.Scan(){
-		mess := scan.Text()
-		fmt.Println("Pesan Masuk: ", mess)
+		fmt.Println("[" + address + "]", scan.Text())
 	}
 
-	fmt.Println("Client Terputus.")
-	
+	fmt.Println("Client Terputus...")
 }
