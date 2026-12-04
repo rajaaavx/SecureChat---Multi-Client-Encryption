@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"securechat/internal/protocol"
 )
 
 func main() {
@@ -68,9 +69,20 @@ func handleClient(conn net.Conn){
 
 	scan := bufio.NewScanner(conn)
 	for scan.Scan(){
-		mess := "[" + address + "] " + scan.Text()
-		fmt.Println(mess)
-		broadcast(conn, mess)
+		cmd, arg := protocol.Parse(scan.Text())
+
+		switch cmd{
+		case "MSG":
+			mess := "[" + address + "] " + arg
+			fmt.Println(mess)
+			broadcast(conn, mess)
+		case "QUIT":
+			fmt.Fprintln(conn, "Good bye!")
+			return
+		default : 
+			fmt.Fprintln(conn, "Error command unidentify: ", cmd)
+		}
+		
 	}
 
 	fmt.Println("Client Terputus...")
