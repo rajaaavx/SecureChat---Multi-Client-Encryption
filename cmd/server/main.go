@@ -4,85 +4,114 @@ import (
 	"bufio"
 	"fmt"
 	"net"
-	"sync"
 	"securechat/internal/protocol"
+	"sync"
 )
 
 func main() {
 	ln, err := net.Listen("tcp", "localhost:9000")
 
-	if err != nil{
+	if err != nil {
 		fmt.Print("Listen Gagal Membuka server: ", err)
 		return
 	}
 
 	defer ln.Close()
-	
+
 	fmt.Println("Server jalan di localhost:9000, nunggu client...")
-	
+
 	for {
-		conn,err := ln.Accept()
-		
-		if err != nil{
+		conn, err := ln.Accept()
+
+		if err != nil {
 			fmt.Println("Client Gagal Terkoneksi: ", err)
 			continue
 		}
 		go handleClient(conn)
 	}
-	
+
 }
 
 var (
-	clients = make(map[net.Conn]bool)
-	mu 		sync.Mutex
+	clients = make(map[string]net.Conn)
+	mu      sync.Mutex
 )
 
-func addClient(conn net.Conn){
-	mu.Lock()
-	clients[conn] = true
-	mu.Unlock()
-}
-
-func removeClient(conn net.Conn){
-	mu.Lock()
-	delete(clients, conn)
-	mu.Unlock()
-}
-
-func broadcast(from net.Conn, mess string){
+func addClient(name string, conn net.Conn) bool {
 	mu.Lock()
 	defer mu.Unlock()
-	for c:=range clients{
-		if c != from {
+	if _, ada := clients[name]; ada {
+		return false
+	}
+	clients[name] = conn
+	return true
+}
+
+func removeClient(name string) {
+	mu.Lock()
+	delete(clients, name)
+	mu.Unlock()
+}
+
+func broadcast(from string, mess string) {
+	mu.Lock()
+	defer mu.Unlock()
+	for name, c := range clients {
+		if name != from { //bandingin nama dengan nama pengirim
 			fmt.Fprintln(c, mess)
 		}
 	}
 }
 
-func handleClient(conn net.Conn){
+func handleClient(conn net.Conn) {
 	defer conn.Close()
 	address := conn.RemoteAddr().String()
-
-	addClient(conn)
-	defer removeClient(conn)
 	fmt.Println("Client Terhubung: ", address)
+
+	name := ""
 
 	scan := bufio.NewScanner(conn)
 	for scan.Scan(){
 		cmd, arg := protocol.Parse(scan.Text())
 
-		switch cmd{
+		if name == "" && cmd != "LOGIN" && cmd != "QUIT" {
+			fmt.Fprintln(conn, "Error login: LOGIN <name>")
+			continue
+		}
+
+		switch cmd {
+		case "LOGIN":
+			if name != "" {
+				fmt.Fprintln(conn, "Kamu sudah login sebagai: "+name)
+				continue
+			}
+			if !protocol.ValidName(arg) {
+				fmt.Fprintln(conn, "ERROR nama [1-16]CHAR, tanpa spasi!")
+				continue
+			}
+			if !addClient(arg, conn) {
+				fmt.Fprintln(conn, "ERROR nama "+arg+", sudah di pakai!")
+				continue
+			}
+			name = arg
+			defer removeClient(name)
+			fmt.Println(address, "Login sebagai, ", name)
+			fmt.Fprintln(conn, name + "joined")
+			broadcast(name, name + "Joined!")
 		case "MSG":
-			mess := "[" + address + "] " + arg
+			mess := "[" + name + "] " + arg
 			fmt.Println(mess)
-			broadcast(conn, mess)
+			broadcast(name, mess)
 		case "QUIT":
 			fmt.Fprintln(conn, "Good bye!")
+			if name!=""{
+				broadcast(name, "* " + name + " keluar")
+			}
 			return
-		default : 
+		default:
 			fmt.Fprintln(conn, "Error command unidentify: ", cmd)
 		}
-		
+
 	}
 
 	fmt.Println("Client Terputus...")
