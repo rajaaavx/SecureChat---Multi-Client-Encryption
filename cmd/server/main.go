@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net"
 	"securechat/internal/protocol"
+	"sort"
 	"strings"
 	"sync"
+
 )
 
 func main() {
@@ -34,9 +36,13 @@ func main() {
 }
 
 var (
-	clients = make(map[string]net.Conn)
+	clients = make(map[string]Client)
 	mu      sync.Mutex
 )
+type Client struct{
+	conn net.Conn
+	room string
+}
 
 func addClient(name string, conn net.Conn) bool {
 	mu.Lock()
@@ -44,7 +50,7 @@ func addClient(name string, conn net.Conn) bool {
 	if _, ada := clients[name]; ada {
 		return false
 	}
-	clients[name] = conn
+	clients[name] = Client{conn : conn, room: "lobby"}
 	return true
 }
 
@@ -57,9 +63,10 @@ func removeClient(name string) {
 func broadcast(from string, mess string) {
 	mu.Lock()
 	defer mu.Unlock()
+	room := clients[from].room
 	for name, c := range clients {
-		if name != from { //bandingin nama dengan nama pengirim
-			fmt.Fprintln(c, mess)
+		if name != from && c.room == room{ //bandingin nama dengan nama pengirim
+			fmt.Fprintln(c.conn, mess)
 		}
 	}
 }
@@ -71,8 +78,30 @@ func sendPrivate(to string, mess string) bool{
 	if !ada{
 		return false
 	}
-	fmt.Fprintln(c, mess)
+	fmt.Fprintln(c.conn, mess)
 	return true
+}
+
+func onlineUser() []string{
+	mu.Lock()
+	defer mu.Unlock()
+
+	names := []string{}
+	for name := range clients{
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func joinRoom(name string, room string) string{
+	mu.Lock()
+	defer mu.Unlock()
+	c := clients[name]
+	old := c.room
+	c.room = room
+	clients[name] = c
+	return old 
 }
 
 func handleClient(conn net.Conn) {
@@ -128,6 +157,18 @@ func handleClient(conn net.Conn) {
 			}
 			fmt.Fprintln(conn, "[PRIVATE ke "+target+"] " + text)
 
+		case "JOIN":
+			if !protocol.ValidName(arg){
+				fmt.Fprintln(conn, "Username Invalid!")
+				continue
+			}
+			broadcast(name, "* "+ name +" Meninggalkan room")
+			old := joinRoom(name, arg)
+			broadcast(name, "* "+ name +" Masuk ke room")
+			fmt.Fprintln(conn, "* Memindahkan dari "+ arg +" ke "+ old)
+		case "LIST":
+			names := onlineUser()
+			fmt.Fprintln(conn, "ONLINE: "+ strings.Join(names, ", "))
 		case "QUIT":
 			fmt.Fprintln(conn, "Good bye!")
 			if name!=""{
