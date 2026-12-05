@@ -2,17 +2,21 @@ package main
 
 import (
 	"bufio"
+	"crypto/tls"
+	"flag"
 	"fmt"
 	"net"
 	"securechat/internal/protocol"
 	"sort"
 	"strings"
 	"sync"
-
 )
 
 func main() {
-	ln, err := net.Listen("tcp", "localhost:9000")
+	useTLS := flag.Bool("tls", true, "aktifkan enkripsi TLS")
+	flag.Parseb ()
+
+	ln, err := listen(*useTLS)
 
 	if err != nil {
 		fmt.Print("Listen Gagal Membuka server: ", err)
@@ -42,6 +46,27 @@ var (
 type Client struct{
 	conn net.Conn
 	room string
+}
+
+func listen(useTLS bool) (net.Listener, error) {
+	addr := "localhost:9000"
+
+	if !useTLS {
+		fmt.Println("!  PERINGATAN: TLS mati, semua pesan dikirim POLOS  !")
+		return net.Listen("tcp", addr)
+	}
+
+	cert, err := tls.LoadX509KeyPair("certs/cert.pem", "certs/key.pem")
+	if err != nil {
+		return nil, err
+	}
+
+	config := &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS13,
+	}
+	fmt.Println("@ TLS 1.3 aktif")
+	return tls.Listen("tcp", addr, config)
 }
 
 func addClient(name string, conn net.Conn) bool {

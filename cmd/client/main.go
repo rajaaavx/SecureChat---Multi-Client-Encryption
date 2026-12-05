@@ -2,13 +2,19 @@ package main
 
 import (
 	"bufio"
+	"crypto/tls"
+	"crypto/x509"
+	"flag"
 	"fmt"
 	"net"
 	"os"
 )
 
 func main() {
-	conn, err := net.Dial("tcp", "localhost:9000")
+	useTLS := flag.Bool("tls", true, "aktifkan enkripsi TLS")
+	flag.Parse()
+
+	conn, err := dial(*useTLS)
 
 	if err != nil{
 		fmt.Println("Gagal Menghubungkan ke server: ",  err)
@@ -30,6 +36,30 @@ func main() {
 			return
 		}
 	}
+}
+
+func dial(useTLS bool) (net.Conn, error){
+	addr := "localhost:9000"
+
+	if !useTLS {
+		fmt.Println("!  PERINGATAN: TLS mati, semua pesan dikirim POLOS  !")
+		return net.Dial("tcp", addr)
+	}
+	certData, err := os.ReadFile("certs/cert.pem")
+	if err != nil {
+		return nil, err
+	}
+	trusted := x509.NewCertPool()
+	if !trusted.AppendCertsFromPEM(certData) {
+		return nil, fmt.Errorf("isi cert.pem tidak valid")
+	}
+	config := &tls.Config{
+		RootCAs:    trusted,
+		ServerName: "localhost",
+		MinVersion: tls.VersionTLS13,
+	}
+	return tls.Dial("tcp", addr, config)
+
 }
 
 func getMess(conn net.Conn){
